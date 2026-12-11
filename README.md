@@ -35,6 +35,8 @@ The two OB55 entries in `examples/example_win32_directx9/ob55_patches.hpp` (`GUE
 
 `main.cpp` loads the bundled faces through `LoadFontFile`, which reads a `.ttf` into memory and hands it to `AddFontFromMemoryTTF`; `AddFontFromFileTTF` is no longer used anywhere in the application. If a face is missing or unreadable, a base slot falls back to `AddFontDefault` at the same pixel size, while an optional merge face (CJK, Cyrillic, or icon font) is skipped and reported as `[fonts] missing merge font …` on stderr. A missing font therefore degrades rendering instead of aborting the process or shifting the hardcoded font indices used by the drawing code. The twelve `.ttf`/`.TTF` files must sit beside `Neverlose.exe`; a font kept in a subfolder, or a shortcut whose "Start in" directory differs, will not find them.
 
+Sinhala coverage is opt-in and needs no code change to enable: drop `NotoSansSinhala-Regular.ttf` (or `NotoSerifSinhala-Regular.ttf`) beside the exe and it is merged into every face for `U+0D80–U+0DFF`. Without such a face the loader logs one `[fonts] no Sinhala face found` line and Sinhala text would render as missing glyphs; the menu's own labels remain English/Russian/Turkish, so Sinhala strings are a separate translation task.
+
 ## Screenshots
 
 <table>

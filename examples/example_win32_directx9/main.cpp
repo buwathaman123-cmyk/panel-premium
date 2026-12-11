@@ -99,6 +99,24 @@ static void RebuildFonts(float scale)
         }
     }
 
+    // Optional Sinhala face. The menu's own strings are Latin/CJK/Cyrillic, so nothing is merged
+    // unless a Sinhala-capable TTF sits beside the exe; adding one later needs no code change.
+    static const char* sinhala_candidates[] = {
+        "NotoSansSinhala-Regular.ttf",
+        "NotoSerifSinhala-Regular.ttf",
+        "NotoSansSinhala-Regular.otf",
+        "C:\\Windows\\Fonts\\NotoSansSinhala-Regular.ttf"
+    };
+    const char* sinhala_font = nullptr;
+    for (int i = 0; i < IM_ARRAYSIZE(sinhala_candidates); ++i) {
+        if (::GetFileAttributesA(sinhala_candidates[i]) != INVALID_FILE_ATTRIBUTES) {
+            sinhala_font = sinhala_candidates[i];
+            break;
+        }
+    }
+    if (!sinhala_font)
+        fprintf(stderr, "[fonts] no Sinhala face found; Sinhala glyphs unavailable\n");
+
     ImFontConfig text_config;
     text_config.OversampleH = 3;
     text_config.PixelSnapH = true;
@@ -115,6 +133,7 @@ static void RebuildFonts(float scale)
     ui_config.RasterizerMultiply = 1.0f;
 
     static const ImWchar cyr_ranges[] = { 0x0400, 0x052F, 0 };
+    static const ImWchar sinhala_ranges[] = { 0x0D80, 0x0DFF, 0 }; // Sinhala letters, digits, punctuation
     auto add_face = [&](const char* path, float px, bool cjk) -> ImFont* {
         ImFont* f = LoadFontOrDefault(io, path, px, ui_ranges, &ui_config);
         if (regular_font && cjk) {
@@ -129,6 +148,12 @@ static void RebuildFonts(float scale)
         cy.MergeMode = true;
         cy.PixelSnapH = true;
         LoadFontMerge(io, "MuseoSansCyrl-700.ttf", px, cyr_ranges, &cy);
+        if (sinhala_font) {
+            ImFontConfig sg;
+            sg.MergeMode = true;
+            sg.PixelSnapH = true;
+            LoadFontMerge(io, sinhala_font, px, sinhala_ranges, &sg);
+        }
         return f;
     };
 
@@ -159,6 +184,12 @@ static void RebuildFonts(float scale)
     }
     ImFontConfig caption_icons = icons_config;
     LoadFontMerge(io, "fa-solid-900.ttf", 13.0f * scale, icon_ranges, &caption_icons); // 7
+    if (sinhala_font) {
+        ImFontConfig sg;
+        sg.MergeMode = true;
+        sg.PixelSnapH = true;
+        LoadFontMerge(io, sinhala_font, 13.0f * scale, sinhala_ranges, &sg);
+    }
 
     // Lyrics faces (indices stay put at the end).
     add_face("Poppins-SemiBold.ttf", 22.0f * scale, true);  // 8
