@@ -13,11 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build with MSVC
-        shell: cmd
+        shell: pwsh
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" >nul
-          cd /d "%GITHUB_WORKSPACE%\examples\example_win32_directx9"
-          call build_win32.bat
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found' }
+          $roots = @(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+          if ($roots.Count -eq 0) { throw 'No Visual Studio C++ toolchain found' }
+          $root = $roots[0]
+          & "$root\VC\Auxiliary\Build\vcvars64.bat" | Out-Null
+          Set-Location (Join-Path $env:GITHUB_WORKSPACE 'examples\example_win32_directx9')
+          cmd /c build_win32.bat
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
