@@ -31,6 +31,10 @@ The **Launcher** page groups Free Fire emulator guidance: BlueStacks 5 and MSI A
 
 The two OB55 entries in `examples/example_win32_directx9/ob55_patches.hpp` (`GUEST RESET` and `Aim Fov`) keep the exact search/replace bytes supplied for them. `ob55_apply.hpp` adds an optional loader that scans the emulator's process for an exact match and writes only `replace_size` bytes at `match + replace_offset`; the Launcher page exposes explicit **Apply OB55 Patches** and **Restore** actions, and nothing is applied at startup.
 
+## Fonts
+
+`main.cpp` loads the bundled faces through `LoadFontFile`, which reads a `.ttf` into memory and hands it to `AddFontFromMemoryTTF`; `AddFontFromFileTTF` is no longer used anywhere in the application. If a face is missing or unreadable, a base slot falls back to `AddFontDefault` at the same pixel size, while an optional merge face (CJK, Cyrillic, or icon font) is skipped and reported as `[fonts] missing merge font …` on stderr. A missing font therefore degrades rendering instead of aborting the process or shifting the hardcoded font indices used by the drawing code. The twelve `.ttf`/`.TTF` files must sit beside `Neverlose.exe`; a font kept in a subfolder, or a shortcut whose "Start in" directory differs, will not find them.
+
 ## Screenshots
 
 <table>
