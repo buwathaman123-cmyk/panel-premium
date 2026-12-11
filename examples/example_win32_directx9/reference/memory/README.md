@@ -10,6 +10,7 @@ access patterns. They are not part of the build: no source file in the example i
 | `AXC-MACRO.h` | `ZwReadVirtualMemory` / `ZwWriteVirtualMemory` / `ZwProtectVirtualMemory` declarations and `class Memoryh` |
 | `AXCMem.h` | A second `class AXCMemory` implementation, including emulator detection via `GetPid` |
 | `ArpitMem.h` | `class ArpitMemoryV1` — attach/detach, region enumeration, read/write |
+| `AXCBrutalMem.h` | `class axcbrutal` — emulator detection, region enumeration, pattern search, per-feature original-byte maps |
 | `DLLInjection.h` | `class DLLManager` — remote-thread injection, download/load helpers |
 | `Sniper.h` | `class Fast` — AOB scanning with wildcards, hook and injection helpers |
 
@@ -24,10 +25,29 @@ conflicting definitions:
   none of them defines it, so linking any of them requires a definition in the host program.
 - `AXC-MACRO.h` declares `extern "C" NTSTATUS ZwReadVirtualMemory(...)` with default arguments and
   adds `#pragma comment(lib, "ntdll.lib")`; those symbols still need definitions at link time.
+- `AXCBrutalMem.h` declares the same `MemoryLogs` / `MemoryLogs1` externs as the others and requests
+  `ntdll.lib`; its class name (`axcbrutal`) and struct (`MEMORY_REGION`) do not collide with
+  `AXCMemory`, `Fast` or `_MEMORY_REGION`, so it can be included alongside the others.
 - `Sniper.h` includes `<imgui_internal.h>`, so it only parses where the Dear ImGui headers are on the
   include path.
 - `AXC-MACRO.h` redefines `WIN32_LEAN_AND_MEAN` and pulls in `<winternl.h>`, which can shift struct
   layouts for other headers in the same translation unit.
+
+## Not vendored
+
+Two further headers were supplied in the same batch and are deliberately **not** in this folder:
+
+- **`CrackProtection.h`** — hardcodes a live-looking Discord webhook URL (`WEBHOOK_URL` at line 22), and
+  `CrackProtection::Start()` collects the machine's HWID, user name and computer name and transmits
+  them to that endpoint. Committing it would publish a credential and ship code whose purpose is to
+  phone home with machine identifiers. It also `#include "obfusheader.h"`, which is not supplied, so
+  it does not parse standalone; its dialog text is hostile and profane. If you want it as a local
+  reference, keep the original copy rather than adding it to the repository.
+- **`DLLInjection-2.h`** — a near-duplicate of `DLLInjection.h`: same `DLL_MANAGER_H` include guard,
+  same `class DLLManager`, and the same `Chams*` inline helpers. Including both in one translation
+  unit silently skips the second via the shared guard, so vendoring it adds nothing the repo does not
+  already have. It also embeds several hardcoded download URLs with Firebase access tokens and
+  `catbox.moe` links, which would be published as credentials.
 
 ## Licence
 
