@@ -3,11 +3,14 @@
 #include "hashes.hpp"
 #include "blur.hpp"
 #include "notification.hpp"
+#include "ob55_patches.hpp"
+#include "ob55_apply.hpp"
 #include <array>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <string>
 
 namespace menu {
 struct Axis { int mode=0, offset=0; bool jitter=false, avoid=false; };
@@ -17,6 +20,7 @@ struct Settings {
     std::array<bool,4> hitboxes{true,true,true,false}, multipoint{true,true,true,false};
     bool quickStop=true, quickScope=true, delay=true, recoil=true, spread=false;
     bool duck=false, peek=false, doubleTap=false, anti=true;
+    bool guestReset=false, aimFov=false; // OB55 feature flags; byte definitions live in ob55_patches.hpp
     Axis pitch, yaw, freestanding, mouse;
 };
 struct Preset { int id; std::string name; Settings settings; };
@@ -276,21 +280,76 @@ inline void AxisRow(Card& card,const char* label,Axis& axis) {
 inline void Rage() {
     static constexpr const char* targets[]{"Highest Damage","Hit Chance","Distance","Field of View"};
     static constexpr const char* histories[]{"Low","Medium","Maximum"};
-    {Card c("MAIN",186,78,296,5);
+    {Card c("MAIN",186,78,296,6);
         Toggle(c,"Enabled",settings.enabled,true);Toggle(c,"Silent Aim",settings.silent,true);
         Toggle(c,"Automatic Fire",settings.fire);Toggle(c,"Aim Through Walls",settings.walls);
-        Slider(c,"Field of View",settings.fov,0,180,".0\xc2\xb0");}
-    {Card c("SELECTION",186,310,296,7);
+        Slider(c,"Field of View",settings.fov,0,180,".0\xc2\xb0");
+        Toggle(c,"Aim FOV",settings.aimFov);}
+    {Card c("SELECTION",186,322,296,7);
         Combo(c,"Target",settings.target,targets,4);Multi(c,"Hitboxes",settings.hitboxes);
         Multi(c,"Multipoint",settings.multipoint,true);Slider(c,"Hit Chance",settings.hitChance,0,100,"%",true);
         Slider(c,"Min Damage",settings.damage,0,100,"",true);Toggle(c,"Quick Stop",settings.quickStop,true);Toggle(c,"Quick Scope",settings.quickScope);}
-    {Card c("OTHER",496,78,288,7);
+    {Card c("OTHER",496,78,288,8);
         Combo(c,"History",settings.history,histories,3);Toggle(c,"Delay Shot",settings.delay);
         Toggle(c,"Remove Recoil",settings.recoil);Toggle(c,"Remove Spread",settings.spread);
-        Toggle(c,"Duck Peek Assist",settings.duck);Toggle(c,"Quick Peek Assist",settings.peek,true);Toggle(c,"Double Tap",settings.doubleTap);}
-    {Card c("ANTI-AIM",496,386,288,5);
+        Toggle(c,"Duck Peek Assist",settings.duck);Toggle(c,"Quick Peek Assist",settings.peek,true);Toggle(c,"Double Tap",settings.doubleTap);
+        Toggle(c,"Guest Reset",settings.guestReset);}
+    {Card c("ANTI-AIM",496,398,288,5);
         Toggle(c,"Enabled",settings.anti,true);AxisRow(c,"Pitch",settings.pitch);AxisRow(c,"Yaw",settings.yaw);
         AxisRow(c,"Freestanding",settings.freestanding);AxisRow(c,"Mouse Override",settings.mouse);}
+}
+inline bool ActionButton(const char* id,const char* label,ImVec2 p,ImVec2 size) {
+    const bool pressed=ButtonAt(id,p,size);
+    const bool hover=ImGui::IsItemHovered();
+    if(hover)ImGui::GetWindowDrawList()->AddRectFilled(p,p+size,Color(gui.tab_active,0.45f),5*s);
+    Text(p+V(8,11),label,Color(hover?gui.text:gui.text_disabled),body,13);
+    return pressed;
+}
+inline void Launcher() {
+    static constexpr const char* games[]={"Free Fire","Free Fire MAX"};
+    static constexpr const char* emulators[]={"BlueStacks 5","MSI App Player"};
+    static int game=0, emulator=0, memory=4096, cores=4;
+    static bool wired=false;
+    {Card c("LAUNCHER",186,78,296,5);
+        Combo(c,"Game",game,games,2);
+        Combo(c,"Emulator",emulator,emulators,2);
+        Slider(c,"Memory",memory,2048,8192," MB");
+        Slider(c,"CPU Cores",cores,2,8,"");
+        Toggle(c,"Wired Network",wired);}
+    Text(origin+V(198,330),"Launcher",Color(gui.text),bold,17);
+    Text(origin+V(198,360),"Emulator, memory and network options",Color(gui.text_disabled),body,13);
+    static std::string patchStatus="Not applied";
+    static int patchHits=0;
+    Text(origin+V(186,386),"OB55 PATCHES",Color(gui.text_disabled,0.78f),smallFont,10);
+    auto p=origin+V(186,400);
+    if(ActionButton("##apply_ob55","Apply OB55 Patches",p,V(170,38))){
+        DWORD pid=ob55::FindEmulatorPid();
+        if(!pid){patchHits=0;patchStatus="No emulator process found";}
+        else if(!settings.guestReset&&!settings.aimFov){patchHits=0;patchStatus="Enable Guest Reset or Aim FOV first";}
+        else{
+            int hits=0;
+            if(settings.guestReset)hits+=ob55::ApplyPatch(pid,ob55::patches[0]);
+            if(settings.aimFov)hits+=ob55::ApplyPatch(pid,ob55::patches[1]);
+            patchHits=hits;
+            patchStatus=hits>0?("Applied: "+std::to_string(hits)+(hits==1?" match":" matches")):"No pattern matched or access denied";
+        }
+        PushNotification("OB55 Patches",patchStatus);
+    }
+    if(ActionButton("##restore_ob55","Restore",p+V(178,0),V(108,38))){
+        DWORD pid=ob55::FindEmulatorPid();
+        if(!pid){patchHits=0;patchStatus="No emulator process found";}
+        else{
+            int hits=0;
+            if(settings.guestReset)hits+=ob55::RestorePatch(pid,ob55::patches[0]);
+            if(settings.aimFov)hits+=ob55::RestorePatch(pid,ob55::patches[1]);
+            patchHits=hits;
+            patchStatus=hits>0?("Restored: "+std::to_string(hits)+(hits==1?" match":" matches")):"Nothing to restore";
+        }
+        PushNotification("OB55 Patches",patchStatus);
+    }
+    Text(p+V(0,46),patchStatus.c_str(),Color(patchHits>0?gui.accent_color:gui.text_disabled),body,13);
+    Text(p+V(0,68),"Memory, core and network values are guidance; set them in the emulator.",Color(gui.text_disabled),smallFont,11);
+    Text(p+V(0,88),"Guest Reset and Aim FOV are toggled in Rage / Other.",Color(gui.text_disabled),smallFont,11);
 }
 inline bool Nav(const char* icon,const char* label,int id,float y,float indent=0) {
     auto p=origin+V(12+indent,y);const float width=146-indent;
@@ -310,7 +369,7 @@ inline bool SavePreset(const Preset& p) {
     out<<p.name<<'\n';const auto& a=p.settings;
     out<<a.enabled<<' '<<a.silent<<' '<<a.fire<<' '<<a.walls<<' '<<a.fov<<' '<<a.target<<' '<<a.hitChance<<' '<<a.damage<<' '<<a.history<<'\n';
     for(bool v:a.hitboxes)out<<v<<' ';for(bool v:a.multipoint)out<<v<<' ';
-    out<<a.quickStop<<' '<<a.quickScope<<' '<<a.delay<<' '<<a.recoil<<' '<<a.spread<<' '<<a.duck<<' '<<a.peek<<' '<<a.doubleTap<<' '<<a.anti<<'\n';
+    out<<a.quickStop<<' '<<a.quickScope<<' '<<a.delay<<' '<<a.recoil<<' '<<a.spread<<' '<<a.duck<<' '<<a.peek<<' '<<a.doubleTap<<' '<<a.anti<<' '<<a.guestReset<<' '<<a.aimFov<<'\n';
     for(const auto* v:{&a.pitch,&a.yaw,&a.freestanding,&a.mouse})out<<v->mode<<' '<<v->offset<<' '<<v->jitter<<' '<<v->avoid<<'\n';
     return static_cast<bool>(out);
 }
@@ -347,7 +406,7 @@ inline void Presets(ImVec2 anchor) {
 inline void Secondary() {
     static std::array<bool,20> values{};static int mode=0,amount=30;
     static constexpr const char* styles[]{"Default","Minimal","Detailed"};
-    const char* titles[]{"Rage","Legit","Visuals","Players","World","Inventory","Miscellaneous","Helper"};
+    const char* titles[]{"Rage","Legit","Visuals","Players","World","Inventory","Miscellaneous","Helper","Launcher"};
     {Card c("GENERAL",186,78,296,5);Toggle(c,"Enabled",values[page],true);
         Combo(c,"Style",mode,styles,3);Slider(c,"Amount",amount,0,100,"%");
         Toggle(c,"Show indicators",values[10]);Toggle(c,"Show preview",values[11]);}
@@ -388,8 +447,9 @@ inline void Draw(IDirect3DTexture9* avatar,IDirect3DTexture9* background) {
         float extra=0;
         if(visualsExpanded){Nav(ICON_FA_USER,"Players",3,232,10);Nav(ICON_FA_GLOBE,"World",4,267,10);extra=70;}
         Nav(ICON_FA_LAYER_GROUP,"Inventory",5,233+extra);Nav(ICON_FA_SLIDERS_H,"Miscellaneous",6,269+extra);
-        Text(origin+V(22,320+extra),"EXTENSIONS",Color(gui.text_disabled,0.8f),smallFont,10);
-        Nav(ICON_FA_BOMB,"Helper",7,337+extra);
+    Text(origin+V(22,320+extra),"EXTENSIONS",Color(gui.text_disabled,0.8f),smallFont,10);
+    Nav(ICON_FA_ROCKET,"Launcher",8,337+extra);
+    Nav(ICON_FA_BOMB,"Helper",7,374+extra);
         const auto user=origin+V(14,564);
         d->AddLine(user,user+V(142,0),Color(gui.border,0.6f),s);
         if(avatar)d->AddImageRounded(avatar,user+V(6,12),user+V(38,44),ImVec2(0,0),ImVec2(1,1),IM_COL32_WHITE,16*s);
@@ -430,7 +490,7 @@ inline void Draw(IDirect3DTexture9* avatar,IDirect3DTexture9* background) {
         if(Popup("Search",origin+V(514,55),268,108,"Find a setting")) {
             Field("##search_text",search,sizeof(search),244,"Search settings");EndPopup();
         }
-        if(page==0)Rage();else Secondary();
+        if(page==0)Rage();else if(page==8)Launcher();else Secondary();
     }
     ImGui::End();ImGui::PopStyleVar(2);
 }

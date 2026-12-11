@@ -15,7 +15,7 @@
 
 Neverlose Reloaded is a Windows desktop UI project built with Dear ImGui. It explores a compact, dark interface with a blue accent, custom controls, nested popups, and a multi-page navigation layout.
 
-The repository includes the UI application and its Dear ImGui source, Windows/rendering backends, example project, visual references, and supporting UI components. The screenshots below are interface showcases: the labels and controls shown are not evidence of game-side functionality. This repository does not include a game connector or implementation that applies those options to a game.
+The repository includes the UI application and its Dear ImGui source, Windows/rendering backends, example project, visual references, and supporting UI components. The screenshots below are interface showcases: the labels and controls shown are not evidence of game-side functionality. The menu does not attach to a game or change settings on its own; the OB55 byte definitions in `ob55_patches.hpp` are metadata, and `ob55_apply.hpp` provides an optional Windows-side loader that only runs when the user explicitly triggers it from the Launcher page.
 
 ## Highlights
 
@@ -24,6 +24,12 @@ The repository includes the UI application and its Dear ImGui source, Windows/re
 - **Visual styling:** dark and light presentations, blue accent colors, rounded cards, spacing, and compact typography.
 - **Rendering experiments:** Win32 input, Direct3D 11 rendering, blur and shader effects, and animated background support.
 - **C++17 codebase:** built around Dear ImGui with a Windows Visual Studio example project.
+
+## Free Fire / OB55 Notes
+
+The **Launcher** page groups Free Fire emulator guidance: BlueStacks 5 and MSI App Player selection, memory and CPU-core reference values, a wired-network reminder, and the OB55 patch controls. Those values are starting points to configure inside the emulator; the panel does not rewrite emulator settings.
+
+The two OB55 entries in `examples/example_win32_directx9/ob55_patches.hpp` (`GUEST RESET` and `Aim Fov`) keep the exact search/replace bytes supplied for them. `ob55_apply.hpp` adds an optional loader that scans the emulator's process for an exact match and writes only `replace_size` bytes at `match + replace_offset`; the Launcher page exposes explicit **Apply OB55 Patches** and **Restore** actions, and nothing is applied at startup.
 
 ## Screenshots
 
