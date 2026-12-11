@@ -29,7 +29,7 @@ The repository includes the UI application and its Dear ImGui source, Windows/re
 
 The **Launcher** page groups Free Fire emulator guidance: BlueStacks 5 and MSI App Player selection, memory and CPU-core reference values, a wired-network reminder, and the OB55 patch controls. Those values are starting points to configure inside the emulator; the panel does not rewrite emulator settings.
 
-The two OB55 entries in `examples/example_win32_directx9/ob55_patches.hpp` (`GUEST RESET` and `Aim Fov`) keep the exact search/replace bytes supplied for them. `ob55_apply.hpp` adds an optional loader that scans the emulator's process for an exact match and writes only `replace_size` bytes at `match + replace_offset`; the Launcher page exposes explicit **Apply OB55 Patches** and **Restore** actions, and nothing is applied at startup.
+The two OB55 entries in `examples/example_win32_directx9/ob55_patches.hpp` (`GUEST RESET` and `Aim Fov`) keep the exact search/replace bytes supplied for them. `ob55_apply.hpp` adds an optional loader that scans the emulator's process for an exact match and writes only `replace_size` bytes at `match + replace_offset`; the Launcher page exposes explicit **Apply OB55 Patches** and **Restore** actions, and nothing is applied at startup. Each module is switched on separately — Guest Reset and Aim Fov on the Rage / Other pages, the two bypass modules and Speed Hack on the Launcher page's **OB55 MODULES** card. Restore deliberately ignores those switches so a module switched off after applying is still reversible.
 
 ## Fonts
 

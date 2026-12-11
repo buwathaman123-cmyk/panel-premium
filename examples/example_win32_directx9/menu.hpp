@@ -21,6 +21,7 @@ struct Settings {
     bool quickStop=true, quickScope=true, delay=true, recoil=true, spread=false;
     bool duck=false, peek=false, doubleTap=false, anti=true;
     bool guestReset=false, aimFov=false; // OB55 feature flags; byte definitions live in ob55_patches.hpp
+    bool bypass1=false, bypass2=false, speedHack=false; // optional modules; default off so old presets keep loading
     Axis pitch, yaw, freestanding, mouse;
 };
 struct Preset { int id; std::string name; Settings settings; };
@@ -305,6 +306,31 @@ inline bool ActionButton(const char* id,const char* label,ImVec2 p,ImVec2 size) 
     Text(p+V(8,11),label,Color(hover?gui.text:gui.text_disabled),body,13);
     return pressed;
 }
+// OB55 modules are applied in table order: GUEST RESET, Aim Fov, Emulator Bypass #1, #2, Speed Hack.
+inline bool AnyOb55Enabled() {
+    return settings.guestReset || settings.aimFov || settings.bypass1 ||
+           settings.bypass2 || settings.speedHack;
+}
+inline int ApplyOb55(DWORD pid) {
+    int hits=0;
+    if(settings.guestReset)hits+=ob55::ApplyPatch(pid,ob55::patches[0]);
+    if(settings.aimFov)hits+=ob55::ApplyPatch(pid,ob55::patches[1]);
+    if(settings.bypass1)hits+=ob55::ApplyPatch(pid,ob55::patches[2]);
+    if(settings.bypass2)hits+=ob55::ApplyPatch(pid,ob55::patches[3]);
+    if(settings.speedHack)hits+=ob55::ApplyPatch(pid,ob55::patches[4]);
+    return hits;
+}
+// Restore ignores the toggles on purpose: a module toggled off after applying must still be
+// reversible, and restoring a never-patched module simply finds no match.
+inline int RestoreOb55(DWORD pid) {
+    int hits=0;
+    hits+=ob55::RestorePatch(pid,ob55::patches[0]);
+    hits+=ob55::RestorePatch(pid,ob55::patches[1]);
+    hits+=ob55::RestorePatch(pid,ob55::patches[2]);
+    hits+=ob55::RestorePatch(pid,ob55::patches[3]);
+    hits+=ob55::RestorePatch(pid,ob55::patches[4]);
+    return hits;
+}
 inline void Launcher() {
     static constexpr const char* games[]={"Free Fire","Free Fire MAX"};
     static constexpr const char* emulators[]={"BlueStacks 5","MSI App Player"};
@@ -316,6 +342,10 @@ inline void Launcher() {
         Slider(c,"Memory",memory,2048,8192," MB");
         Slider(c,"CPU Cores",cores,2,8,"");
         Toggle(c,"Wired Network",wired);}
+    {Card c("OB55 MODULES",496,78,288,3);
+        Toggle(c,"Emulator Bypass #1",settings.bypass1);
+        Toggle(c,"Emulator Bypass #2",settings.bypass2);
+        Toggle(c,"Speed Hack",settings.speedHack);}
     Text(origin+V(198,330),"Launcher",Color(gui.text),bold,17);
     Text(origin+V(198,360),"Emulator, memory and network options",Color(gui.text_disabled),body,13);
     static std::string patchStatus="Not applied";
@@ -325,13 +355,10 @@ inline void Launcher() {
     if(ActionButton("##apply_ob55","Apply OB55 Patches",p,V(170,38))){
         DWORD pid=ob55::FindEmulatorPid();
         if(!pid){patchHits=0;patchStatus="No emulator process found";}
-        else if(!settings.guestReset&&!settings.aimFov){patchHits=0;patchStatus="Enable Guest Reset or Aim FOV first";}
+        else if(!AnyOb55Enabled()){patchHits=0;patchStatus="Enable a patch module first";}
         else{
-            int hits=0;
-            if(settings.guestReset)hits+=ob55::ApplyPatch(pid,ob55::patches[0]);
-            if(settings.aimFov)hits+=ob55::ApplyPatch(pid,ob55::patches[1]);
-            patchHits=hits;
-            patchStatus=hits>0?("Applied: "+std::to_string(hits)+(hits==1?" match":" matches")):"No pattern matched or access denied";
+            patchHits=ApplyOb55(pid);
+            patchStatus=patchHits>0?("Applied: "+std::to_string(patchHits)+(patchHits==1?" match":" matches")):"No pattern matched or access denied";
         }
         PushNotification("OB55 Patches",patchStatus);
     }
@@ -339,17 +366,14 @@ inline void Launcher() {
         DWORD pid=ob55::FindEmulatorPid();
         if(!pid){patchHits=0;patchStatus="No emulator process found";}
         else{
-            int hits=0;
-            if(settings.guestReset)hits+=ob55::RestorePatch(pid,ob55::patches[0]);
-            if(settings.aimFov)hits+=ob55::RestorePatch(pid,ob55::patches[1]);
-            patchHits=hits;
-            patchStatus=hits>0?("Restored: "+std::to_string(hits)+(hits==1?" match":" matches")):"Nothing to restore";
+            patchHits=RestoreOb55(pid);
+            patchStatus=patchHits>0?("Restored: "+std::to_string(patchHits)+(patchHits==1?" match":" matches")):"Nothing to restore";
         }
         PushNotification("OB55 Patches",patchStatus);
     }
     Text(p+V(0,46),patchStatus.c_str(),Color(patchHits>0?gui.accent_color:gui.text_disabled),body,13);
     Text(p+V(0,68),"Memory, core and network values are guidance; set them in the emulator.",Color(gui.text_disabled),smallFont,11);
-    Text(p+V(0,88),"Guest Reset and Aim FOV are toggled in Rage / Other.",Color(gui.text_disabled),smallFont,11);
+    Text(p+V(0,88),"Guest Reset and Aim FOV are toggled in Rage / Other; the modules above apply and restore together.",Color(gui.text_disabled),smallFont,11);
 }
 inline bool Nav(const char* icon,const char* label,int id,float y,float indent=0) {
     auto p=origin+V(12+indent,y);const float width=146-indent;
@@ -369,7 +393,7 @@ inline bool SavePreset(const Preset& p) {
     out<<p.name<<'\n';const auto& a=p.settings;
     out<<a.enabled<<' '<<a.silent<<' '<<a.fire<<' '<<a.walls<<' '<<a.fov<<' '<<a.target<<' '<<a.hitChance<<' '<<a.damage<<' '<<a.history<<'\n';
     for(bool v:a.hitboxes)out<<v<<' ';for(bool v:a.multipoint)out<<v<<' ';
-    out<<a.quickStop<<' '<<a.quickScope<<' '<<a.delay<<' '<<a.recoil<<' '<<a.spread<<' '<<a.duck<<' '<<a.peek<<' '<<a.doubleTap<<' '<<a.anti<<' '<<a.guestReset<<' '<<a.aimFov<<'\n';
+    out<<a.quickStop<<' '<<a.quickScope<<' '<<a.delay<<' '<<a.recoil<<' '<<a.spread<<' '<<a.duck<<' '<<a.peek<<' '<<a.doubleTap<<' '<<a.anti<<' '<<a.guestReset<<' '<<a.aimFov<<' '<<a.bypass1<<' '<<a.bypass2<<' '<<a.speedHack<<'\n';
     for(const auto* v:{&a.pitch,&a.yaw,&a.freestanding,&a.mouse})out<<v->mode<<' '<<v->offset<<' '<<v->jitter<<' '<<v->avoid<<'\n';
     return static_cast<bool>(out);
 }
