@@ -17,6 +17,8 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <vector>
+#include <fstream>
+#include <cstdio>
 #include <tchar.h>
 #include <string>
 
@@ -36,6 +38,44 @@ extern IMGUI_IMPL_API void ImGui_ImplDX11_InvalidateDeviceObjects();
 extern IMGUI_IMPL_API bool ImGui_ImplDX11_CreateDeviceObjects();
 
 #pragma comment( lib, "windowscodecs.lib" )
+
+// Loads a font file into memory and hands it to ImGui. Returns nullptr instead of asserting
+// when the file is missing or unreadable; callers decide whether to skip or fall back.
+static ImFont* LoadFontFile(ImGuiIO& io, const char* path, float pixels,
+                            const ImWchar* ranges, const ImFontConfig* cfgTemplate = nullptr) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return nullptr;
+    const std::streamoff size = in.tellg();
+    if (size <= 0 || size > 268435456) return nullptr;
+    std::vector<unsigned char> data(static_cast<std::size_t>(size));
+    in.seekg(0);
+    if (!in.read(reinterpret_cast<char*>(data.data()), size)) return nullptr;
+    ImFontConfig cfg = cfgTemplate ? *cfgTemplate : ImFontConfig();
+    // ImGui copies the buffer because FontDataOwnedByAtlas is false; the vector can die here.
+    cfg.FontDataOwnedByAtlas = false;
+    return io.Fonts->AddFontFromMemoryTTF(data.data(), static_cast<int>(data.size()),
+                                          pixels, &cfg, ranges);
+}
+
+// Base font slot: a missing file must not abort the process or shift later font indices.
+static ImFont* LoadFontOrDefault(ImGuiIO& io, const char* path, float pixels,
+                                 const ImWchar* ranges, const ImFontConfig* cfgTemplate) {
+    if (ImFont* font = LoadFontFile(io, path, pixels, ranges, cfgTemplate)) return font;
+    fprintf(stderr, "[fonts] missing %s; using default font\n", path);
+    ImFontConfig fallback;
+    fallback.SizePixels = pixels;
+    fallback.OversampleH = 1;
+    fallback.PixelSnapH = true;
+    return io.Fonts->AddFontDefault(&fallback);
+}
+
+// Merge font: a missing optional face is skipped; MergeMode does not consume a Fonts slot,
+// so later font indices stay stable.
+static void LoadFontMerge(ImGuiIO& io, const char* path, float pixels,
+                          const ImWchar* ranges, const ImFontConfig* cfgTemplate) {
+    if (!LoadFontFile(io, path, pixels, ranges, cfgTemplate))
+        fprintf(stderr, "[fonts] missing merge font %s\n", path);
+}
 
 static void RebuildFonts(float scale)
 {
@@ -76,19 +116,19 @@ static void RebuildFonts(float scale)
 
     static const ImWchar cyr_ranges[] = { 0x0400, 0x052F, 0 };
     auto add_face = [&](const char* path, float px, bool cjk) -> ImFont* {
-        ImFont* f = io.Fonts->AddFontFromFileTTF(path, px, &ui_config, ui_ranges);
+        ImFont* f = LoadFontOrDefault(io, path, px, ui_ranges, &ui_config);
         if (regular_font && cjk) {
             ImFontConfig m;
             m.MergeMode = true;
             m.OversampleH = 3;
             m.PixelSnapH = true;
             m.RasterizerMultiply = 1.10f;
-            io.Fonts->AddFontFromFileTTF(regular_font, px, &m, text_ranges);
+            LoadFontMerge(io, regular_font, px, text_ranges, &m);
         }
         ImFontConfig cy;
         cy.MergeMode = true;
         cy.PixelSnapH = true;
-        io.Fonts->AddFontFromFileTTF("MuseoSansCyrl-700.ttf", px, &cy, cyr_ranges);
+        LoadFontMerge(io, "MuseoSansCyrl-700.ttf", px, cyr_ranges, &cy);
         return f;
     };
 
@@ -98,7 +138,7 @@ static void RebuildFonts(float scale)
     ImFontConfig icons_config;
     icons_config.MergeMode = true;
     icons_config.PixelSnapH = true;
-    io.Fonts->AddFontFromFileTTF("fa-solid-900.ttf", 14.0f * scale, &icons_config, icon_ranges);
+    LoadFontMerge(io, "fa-solid-900.ttf", 14.0f * scale, icon_ranges, &icons_config);
 
     add_face("Poppins-SemiBold.ttf", 30.0f * scale, true);  // 1: large headings
     add_face("Poppins-Bold.ttf", 40.0f * scale, false);     // 2: wordmark
@@ -109,16 +149,16 @@ static void RebuildFonts(float scale)
 
     // Caption face baked at the size it is drawn at, icons merged at the same size.
     ImFontConfig caption_config = ui_config;
-    ImFont* caption = io.Fonts->AddFontFromFileTTF("Poppins-Medium.ttf", 13.0f * scale, &caption_config, ui_ranges);
+    ImFont* caption = LoadFontOrDefault(io, "Poppins-Medium.ttf", 13.0f * scale, ui_ranges, &caption_config);
     if (regular_font) {
         ImFontConfig m;
         m.MergeMode = true;
         m.PixelSnapH = true;
         m.RasterizerMultiply = 1.10f;
-        io.Fonts->AddFontFromFileTTF(regular_font, 13.0f * scale, &m, text_ranges);
+        LoadFontMerge(io, regular_font, 13.0f * scale, text_ranges, &m);
     }
     ImFontConfig caption_icons = icons_config;
-    io.Fonts->AddFontFromFileTTF("fa-solid-900.ttf", 13.0f * scale, &caption_icons, icon_ranges); // 7
+    LoadFontMerge(io, "fa-solid-900.ttf", 13.0f * scale, icon_ranges, &caption_icons); // 7
 
     // Lyrics faces (indices stay put at the end).
     add_face("Poppins-SemiBold.ttf", 22.0f * scale, true);  // 8
